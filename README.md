@@ -109,7 +109,15 @@ shutter grinds open, burn out a flesh nest that keeps spawning the dead, survive
 stretch where the lights die. Some zombies are asleep or busy feeding, so you can sneak past or get the first shot.
 
 Each chapter's safe house stays locked until its boss is dead.
-**Checkpoints and saving:** every new area you reach is a checkpoint and saves automatically. If you die, choose Revive at checkpoint to get back up there with the gear you had. Save and quit (in the pause menu) keeps your spot, and Continue in the main menu picks up from the last checkpoint, on the same map. Progress and difficulty are saved in the browser. Three difficulties: Story (easy), Survivor, Nightmare.
+**Checkpoints and saving:** every new area you reach is a checkpoint and saves automatically. If you die, choose Revive at checkpoint to get back up there with the gear you had. Save and quit (in the pause menu) keeps your spot, and Continue in the main menu picks up from the last checkpoint, on the same map. Progress and difficulty are saved in the browser.
+
+**Difficulties:**
+
+- **Story:** gentle hits. Zombies never come back: once you put one down it stays down, even after a revive or Continue.
+- **Survivor:** the intended challenge. Nothing new wanders in while you play, but reviving or continuing at a checkpoint brings back the zombies ahead of that checkpoint.
+- **Nightmare:** harder hits, and the city keeps sending more: stragglers, hordes and specials never stop. Checkpoints also restock the zombies ahead.
+
+On every difficulty, scripted fights (boss roars, alarms, the timed holdouts and the finale) still send their waves.
 
 **Graphics:** High (default) adds detailed surfaces, wet reflective floors, film grain, glow and color grading. If it runs slowly, pick Low in the main menu.
 

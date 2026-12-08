@@ -219,9 +219,9 @@ const SFX = {
 
 // ---------------------------------------------------------------- data
 const DIFFS = {
-  easy: { label: 'Story', dmg: 0.45, hp: 0.75, spawn: 0.65, mash: 4, hold: 0.75, hint: 'Gentle. Lighter hordes and weaker bites. Good for enjoying the story.' },
-  normal: { label: 'Survivor', dmg: 1, hp: 1, spawn: 1, mash: 7, hold: 1, hint: 'The intended challenge. Keep your med kits for emergencies.' },
-  hard: { label: 'Nightmare', dmg: 1.6, hp: 1.25, spawn: 1.35, mash: 10, hold: 1.2, hint: 'Bigger hordes, harder hits. For veterans of the apocalypse.' },
+  easy: { label: 'Story', dmg: 0.45, hp: 0.75, spawn: 0.65, mash: 4, hold: 0.75, respawn: false, reset: false, hint: 'Gentle. Weaker bites, and the dead stay dead, even after a revive. Good for enjoying the story.' },
+  normal: { label: 'Survivor', dmg: 1, hp: 1, spawn: 1, mash: 7, hold: 1, respawn: false, reset: true, hint: 'The intended challenge. Cleared streets stay clear, but going back to a checkpoint brings the dead ahead of it back.' },
+  hard: { label: 'Nightmare', dmg: 1.6, hp: 1.25, spawn: 1.35, mash: 10, hold: 1.2, respawn: true, reset: true, hint: 'Harder hits, and the city keeps sending more: stragglers, hordes and specials never stop.' },
 };
 let diffKey = store.get('diff', 'normal'); if (!DIFFS[diffKey]) diffKey = 'normal';
 let D = DIFFS[diffKey];
@@ -667,7 +667,18 @@ function startChapter(chi, loadout, mid, startLo) {
     for (let y = r.y - 1; y <= r.y + r.h; y++) for (let x = r.x - 1; x <= r.x + r.w; x++) if (!inRect(r, x, y) && gridAt(L, x, y) === 0) best = best || { x, y };
     if (best) P.ang = Math.atan2((best.y + 0.5) * T - P.y, (best.x + 0.5) * T - P.x);
   }
-  L.idle.forEach(s => { const z = spawnZombie(s.type, s.x, s.y, s.type === 'nest'); if (s.pose && COMMONS.has(z.type) && z.type !== 'crawler') z.pose = s.pose; if (s.ev) { z.ev = s.ev; s.ev.nest = z; } });
+  // the roster: every zombie the map starts with gets an id, so kills can be remembered and checkpoints can restock
+  S.roster = []; S.killed = new Set();
+  const place = (z, x, y, pose) => { z.pid = S.roster.length; S.roster.push({ type: z.type, x, y, pose: z.pose || null }); };
+  L.idle.forEach(s => { const z = spawnZombie(s.type, s.x, s.y, s.type === 'nest'); if (s.pose && COMMONS.has(z.type) && z.type !== 'crawler') z.pose = s.pose; if (s.ev) { z.ev = s.ev; s.ev.nest = z; } else if (z.type !== 'nest') place(z, s.x, s.y); });
+  if (!D.respawn && L.rooms && L.rooms.length) { // no director: the chapter's special infected are placed once, up front (same spots for a saved run)
+    const R = mulberry((C.runSeed || 0) * 7 + 911);
+    L.rooms.forEach((r, i) => {
+      if (r.safe || i < 1 || i >= L.rooms.length - 2 || R() > 0.45) return;
+      const type = C.specials[R() * C.specials.length | 0];
+      for (let k = 0; k < 30; k++) { const tx = r.x + 1 + (R() * (r.w - 2) | 0), ty = r.y + 1 + (R() * (r.h - 2) | 0); if (gridAt(L, tx, ty) === 0) { const x = (tx + 0.5) * T, y = (ty + 0.5) * T; place(spawnZombie(type, x, y, false, true), x, y); break; } }
+    });
+  }
   S.cp = { room: 0, x: P.x, y: P.y, ang: P.ang, snap: snapPlayer(P) };
   if (mid && L.rooms && L.rooms[mid.room]) applyResume(mid);
   computeFlow();
@@ -757,7 +768,7 @@ const specialsAlive = () => S.Z.reduce((n, z) => n + (!isCommon(z) && z.type !==
 
 function creepEvent() {
   const P = S.P, r = Math.random();
-  if (r < 0.35) {
+  if (r < 0.35 && D.respawn) {
     // ambush from behind
     const n = Math.random() < 0.5 ? 1 : 2;
     for (let i = 0; i < n; i++) {
@@ -768,15 +779,19 @@ function creepEvent() {
       }
     }
     SFX.whisper();
-  } else if (r < 0.6) { S.blackout = rr(2.5, 4); S.flick = S.blackout; SFX.flicker(); }
+  } else if (r < 0.35) SFX.whisper();
+  else if (r < 0.6) { S.blackout = rr(2.5, 4); S.flick = S.blackout; SFX.flicker(); }
   else if (r < 0.8) SFX.distantScream();
   else SFX.clang();
 }
 function updateDirector(dt) {
   const d = S.dir, L = S.L, P = S.P, C = S.C;
+  const cap = Math.round(50 * D.spawn);
+  // scripted waves (boss calls, alarms, the finale) are one-off: they drain on every difficulty
+  if (d.queue > 0) { d.queueT -= dt; if (d.queueT <= 0) { d.queueT = 0.16; d.queue--; if (S.Z.length < cap + 30) spawnAt('common', true, 10, 30); } }
   if (!d.active) { if (!L.startRoom || !inRoomPx(L.startRoom, P.x, P.y)) d.active = true; else return; }
   if (L.endRoom && inRoomPx(L.endRoom, P.x, P.y)) return;
-  const cap = Math.round(50 * D.spawn);
+  if (!D.respawn) { S.creepT -= dt; if (S.creepT <= 0) { S.creepT = rr(22, 42); creepEvent(); } return; } // Story/Survivor: only scares, no new zombies
   d.ambient -= dt;
   if (d.ambient <= 0) {
     d.ambient = rr(C.ambient[0], C.ambient[1]) / D.spawn;
@@ -789,7 +804,6 @@ function updateDirector(dt) {
   if (d.horde <= 0) { d.horde = rr(C.horde[0], C.horde[1]); if (!finaleCalm) startHorde(Math.round(16 * D.spawn)); }
   d.special -= dt;
   if (d.special <= 0) { d.special = rr(C.special[0], C.special[1]) / D.spawn; if (specialsAlive() < 2) spawnAt(pick(C.specials), true); }
-  if (d.queue > 0) { d.queueT -= dt; if (d.queueT <= 0) { d.queueT = 0.16; d.queue--; if (S.Z.length < cap + 30) spawnAt('common', true, 10, 30); } }
 }
 
 function radio(lines) { if (lines) lines.forEach(l => S.subs.push({ who: l[0], text: l[1], t: l[2] || Math.max(3.8, l[1].length * 0.065) })); }
@@ -1092,7 +1106,7 @@ function damageZombie(z, dmg, dx = 0, dy = 0, kbm = 1, hh = 1.3) {
   if (z.hp <= 0) killZombie(z, dx, dy);
 }
 function killZombie(z, dx = 0, dy = 0) {
-  z.dead = true; S.corpses.push(z);
+  z.dead = true; S.corpses.push(z); if (z.pid != null && S.killed) S.killed.add(z.pid);
   S.stats.kills++;
   if (!isCommon(z)) S.stats.specials++;
   dropLoot(z);
@@ -1430,7 +1444,7 @@ const ZBEHAVE = {
   howler(z, d, dx, dy, dt) {
     if (z.sub === 'scream') {
       z.subT -= dt; z.shake = 0.1;
-      if (z.subT <= 0) { z.sub = 'move'; z.cd = 22; startHorde(Math.round(11 * D.spawn)); noise(z.x, z.y, 2000); }
+      if (z.subT <= 0) { z.sub = 'move'; z.cd = 22; if (D.respawn) startHorde(Math.round(11 * D.spawn)); noise(z.x, z.y, 2000); }
       return { vx: 0, vy: 0 };
     }
     if (z.see && d < 650 && z.cd <= 0) { z.sub = 'scream'; z.subT = 1.8; SFX.scream(); banner('A HOWLER IS SCREAMING', 'Kill it before it finishes', 1.8, '#ff8a6a'); return { vx: 0, vy: 0 }; }
@@ -1539,7 +1553,7 @@ function saveProgress() {
   let mid = null;
   if (!S.C.finale && S.cp.room > 0) {
     const sn = S.cp.snap, tot = runTotals(); tot.notes -= S.notes;
-    mid = { runSeed: S.C.runSeed, room: S.cp.room, fuse: !!sn.fuse, notes: S.notesGot.slice(), lo: { ...sn, primary: sn.primary ? { ...sn.primary } : null, perks: sn.perks.slice(), totals: tot } };
+    mid = { runSeed: S.C.runSeed, room: S.cp.room, fuse: !!sn.fuse, notes: S.notesGot.slice(), killed: D.reset ? [] : [...S.killed], lo: { ...sn, primary: sn.primary ? { ...sn.primary } : null, perks: sn.perks.slice(), totals: tot } };
   }
   store.set('save', { ch: S.ch, loadout: lastLoadout, mid });
 }
@@ -1560,7 +1574,8 @@ function applyResume(mid) {
   const found = store.get('keeps', []);
   L.pickups = L.pickups.filter(q => !(q.type === 'note' && mid.notes.includes(q.text)) && q.type !== 'pinned' && !(q.type === 'keep' && found.includes(q.ki)) && !(q.type === 'fuse' && fuseGone));
   S.notes = mid.notes.length; S.notesGot = mid.notes.slice();
-  S.Z.forEach(z => { if (z.x < (r.x - 1) * T) vanish(z); }); S.Z = S.Z.filter(z => !z.dead);
+  (mid.killed || []).forEach(i => S.killed.add(i));
+  S.Z.forEach(z => { if (z.x < (r.x - 1) * T || (z.pid != null && S.killed.has(z.pid))) vanish(z); }); S.Z = S.Z.filter(z => !z.dead);
   setTimeout(() => S && banner('CHECKPOINT', 'Picking up where you left off', 2.2, '#7dffb0'), 4200);
 }
 function revive() {
@@ -1571,8 +1586,15 @@ function revive() {
   Object.assign(P, { x: c.x, y: c.y, ang: c.ang, pitch: 0, pinnedBy: null, mash: 0, reloadT: 0, healT: 0, hurt: 0, adrenT: 0, fireCd: 0.4, swapT: 0.3, dmgDirs: [], kick: 0 });
   // clear the fight: everything that was chasing her goes, bosses reset
   if (S.boss && S.boss.boss && !S.boss.dead) { if (S.C.finale) S.boss.hp = S.boss.maxHp; else { vanish(S.boss); S.boss = null; S.bossState = 'none'; } }
-  S.Z.forEach(z => { if (!z.dead && z.state === 'chase' && !z.boss && z.type !== 'nest') vanish(z); });
+  S.Z.forEach(z => { if (!z.dead && z.state === 'chase' && !z.boss && z.type !== 'nest') { vanish(z); if (z.pid != null) S.killed.add(z.pid); } });
   S.Z = S.Z.filter(z => !z.dead); if (S.boss && S.boss.dead) S.boss = null;
+  if (D.reset && S.roster) { // Survivor and Nightmare: the dead ahead of the checkpoint get back up, right where they first were
+    const edge = (L.rooms[c.room] ? L.rooms[c.room].x - 1 : 0) * T, alive = new Set(S.Z.map(z => z.pid));
+    S.roster.forEach((q, i) => {
+      if (alive.has(i) || q.x < edge || hyp(q.x - c.x, q.y - c.y) < 260) return;
+      const z = spawnZombie(q.type, q.x, q.y, false, true); z.pid = i; if (q.pose) z.pose = q.pose; S.killed.delete(i);
+    });
+  }
   (L.events || []).forEach(e => {
     if (e.state !== 'active') return;
     if (e.kind === 'trap') { (e.closed || []).forEach(i => { if (L.grid[i] === 4) L.grid[i] = 0; }); e.closed = []; e.state = 'idle'; e.dirty = true; }
@@ -3249,5 +3271,5 @@ show('s-dedication');
 
 // test hook (harmless in production)
 window.__llh = { get S() { return S; }, get mode() { return mode; }, startChapter: (c, lo) => { pendingChapter = { chi: c, loadout: lo || freshLoadout(c) }; begin(); }, CHAPTERS, freshLoadout, spawnZombie, damageZombie, genLevel, VM, victory,
-  objective: () => objective(), renderer, R3, render: () => render(), keys, pressed, mouse, tick: (dt, n) => { for (let i = 0; i < n && S && mode === 'play'; i++) { update(dt); for (const k in pressed) delete pressed[k]; } return mode; } };
+  objective: () => objective(), die: () => die(), renderer, R3, render: () => render(), keys, pressed, mouse, tick: (dt, n) => { for (let i = 0; i < n && S && mode === 'play'; i++) { update(dt); for (const k in pressed) delete pressed[k]; } return mode; } };
 })();
