@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Last Light Home</title>
+<meta name="claude:search" content="A first-person zombie survival shooter that runs in the browser. Fight through dark city streets, drains and a carnival to reach a ferry at dawn, with low-poly 3D monsters, guns and boss fights. A horror FPS with a story told through notes and radio.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Special+Elite&family=IBM+Plex+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one full-bleed canvas; story screens are centered "field journal" cards over it. Single dark look by design. */
+:root{
+  --night:#07090c;
+  --ink:#e9e3d6;
+  --dim:#9a9486;
+  --sodium:#f2a03d;
+  --safe:#5fd38d;
+  --blood:#c2402f;
+  --card:rgba(14,16,20,.92);
+  --line:rgba(233,227,214,.14);
+  --f-display:"Anton","Impact","Arial Narrow",sans-serif;
+  --f-story:"Special Elite","Courier New",monospace;
+  --f-ui:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0;background:var(--night);color:var(--ink);overflow:hidden;font-family:var(--f-ui);font-size:15px}
+canvas#game,canvas#hud{position:fixed;inset:0;width:100%;height:100%;display:block;background:transparent}
+canvas#game{background:var(--night)}
+canvas#hud{pointer-events:none;z-index:1}
+body.playing{cursor:none}
+input[type=range]{accent-color:var(--sodium);width:min(260px,100%)}
+.screen{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+  padding:max(16px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));
+  background:radial-gradient(ellipse at 50% 40%,rgba(7,9,12,.55),rgba(7,9,12,.92));z-index:5;overflow-y:auto}
+.screen.solid{background:radial-gradient(ellipse at 70% 20%,rgba(30,26,16,.85) 0%,rgba(11,13,16,.55) 50%,rgba(5,6,8,0) 100%)}
+.card{width:min(640px,100%);display:flex;flex-direction:column;gap:18px;margin:auto}
+.kicker{font-family:var(--f-ui);font-size:12px;letter-spacing:.22em;text-transform:uppercase;color:var(--sodium)}
+h1,h2{font-family:var(--f-display);font-weight:400;margin:0;letter-spacing:.02em;line-height:.95;text-wrap:balance}
+h1{font-size:clamp(56px,11vw,112px);color:var(--ink);text-shadow:0 0 40px rgba(242,160,61,.25)}
+h1 span{color:var(--sodium)}
+h2{font-size:clamp(38px,7vw,64px)}
+.story{font-family:var(--f-story);font-size:18px;line-height:1.6;color:var(--ink);margin:0;max-width:60ch;white-space:pre-line}
+.tag{font-family:var(--f-story);color:var(--dim);font-size:17px;margin:0}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+button{font-family:var(--f-ui);font-size:15px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;
+  background:transparent;color:var(--ink);border:1px solid var(--line);padding:13px 20px;cursor:pointer;border-radius:2px;transition:background .15s,border-color .15s,color .15s}
+button:hover{border-color:var(--sodium);color:var(--sodium)}
+button:focus-visible{outline:2px solid var(--sodium);outline-offset:2px}
+button.primary{background:var(--sodium);color:#1a1206;border-color:var(--sodium)}
+button.primary:hover{background:#ffb75e;color:#1a1206}
+button.seg{padding:9px 14px;font-size:13px}
+button.seg[aria-pressed="true"]{border-color:var(--sodium);color:var(--sodium);background:rgba(242,160,61,.08)}
+button:disabled{opacity:.35;cursor:default;border-color:var(--line);color:var(--dim)}
+.menu{display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+.label{font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--dim)}
+.panel{border-top:1px solid var(--line);padding-top:16px;display:flex;flex-direction:column;gap:12px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+td{padding:6px 10px 6px 0;vertical-align:top;border-bottom:1px solid var(--line)}
+td:first-child{color:var(--sodium);white-space:nowrap;width:9em}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:1px;background:var(--line);border:1px solid var(--line)}
+.stats div{background:var(--night);padding:12px 14px;display:flex;flex-direction:column;gap:4px}
+.stats b{font-family:var(--f-display);font-weight:400;font-size:30px;font-variant-numeric:tabular-nums}
+.stats span{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--dim)}
+.dedi{border-left:3px solid var(--sodium);padding:4px 0 4px 18px;display:flex;flex-direction:column;gap:10px}
+.dedi .for{font-family:var(--f-display);font-size:clamp(40px,8vw,72px);line-height:1}
+.dedi .sig{font-family:var(--f-story);color:var(--sodium);font-size:18px}
+.chlist{display:flex;flex-direction:column;gap:8px}
+.chlist button{display:flex;justify-content:space-between;gap:12px;width:100%;text-align:left;text-transform:none;letter-spacing:0}
+.chlist small{color:var(--dim);font-weight:400}
+.hint{font-size:13px;color:var(--dim);margin:0}
+.skyline{position:fixed;left:0;right:0;bottom:0;height:34vh;pointer-events:none;z-index:4;opacity:.9}
+.beam{position:fixed;width:120vmax;height:120vmax;left:calc(82% - 60vmax);top:calc(66vh - 60vmax);pointer-events:none;z-index:4;
+  background:conic-gradient(from 0deg,rgba(255,214,150,.13) 0deg,rgba(255,214,150,0) 16deg,rgba(255,214,150,0) 344deg,rgba(255,214,150,.13) 360deg);
+  animation:spin 9s linear infinite;mix-blend-mode:screen}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.beam{animation:none}}
+#s-ending{background:radial-gradient(ellipse at 50% 30%,rgba(40,30,16,.92),rgba(5,6,8,.97))}
+#touchnote{display:none}
+.shop{border-top:1px solid var(--line);padding-top:14px;display:flex;flex-direction:column;gap:10px}
+.shop-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.coins{font-family:var(--f-display);font-size:28px;color:#ffc83a}
+.coins::before{content:"";display:inline-block;width:14px;height:14px;border-radius:50%;background:#ffc83a;margin-right:8px;vertical-align:1px}
+.shop-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:6px}
+.shop-grid button{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-transform:none;letter-spacing:0;padding:9px 12px;font-size:14px;text-align:left}
+.shop-grid button small{font-weight:400;color:var(--dim);font-size:12px}
+.shop-grid button .price{color:#ffc83a;font-size:13px}
+.shop-grid button.owned{border-color:var(--safe);color:var(--safe);opacity:.7}
+@media (hover:none) and (pointer:coarse){#touchnote{display:block}}
+.keeps{display:flex;flex-direction:column;gap:10px}
+.keep{border-left:3px solid #ff8fb4;padding:4px 0 4px 14px;display:flex;flex-direction:column;gap:4px}
+.keep .story{font-size:16px}
+.keep.locked{border-left-color:var(--line);opacity:.7}
+#s-keypad .pad-in{font-family:var(--f-display);font-size:56px;letter-spacing:.3em;width:6.2em;background:#0b0d10;color:#ff9ab8;border:1px solid var(--line);padding:8px 14px;text-align:center}
+#s-keypad .pad-in:focus{outline:2px solid #ff8fb4;outline-offset:2px}
+#kp-msg{color:#ff8fb4;min-height:1.4em}
+#s-letter{background:radial-gradient(ellipse at 50% 20%,#3c2014,#080606)}
+#s-letter .story{font-size:19px;line-height:1.75}
+#s-letter .for{color:#ffb070}
+.after{font-family:var(--f-display);font-size:clamp(34px,6vw,58px);color:#ff9ab8;line-height:1.05;text-align:center;margin:28px 0 8px;opacity:0;animation:afterIn 2.5s ease 4s forwards}
+@keyframes afterIn{to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.after{animation:none;opacity:1}}
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="Game view"></canvas>
+<canvas id="hud" aria-hidden="true"></canvas>
+
+<div class="beam" id="beam" aria-hidden="true"></div>
+<svg class="skyline" id="skyline" viewBox="0 0 1000 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+  <path fill="#0d0f13" d="M0 300V190h40v-30h30v50h25V120h45v70h20v-40h40v60h30V90h50v110h20v-30h35v30h30V140h40v70h25v-50h30v60h35V110h45v90h20v-40h30v40h40V170h30v40h40v-30h30v40h30V180h40v30h50v90z"/>
+  <path fill="#090a0d" d="M760 300V200h16l4-110h12l4 110h16v100z"/>
+  <circle cx="786" cy="84" r="7" fill="#ffd696"/>
+  <rect x="0" y="262" width="1000" height="38" fill="#06080b"/>
+</svg>
+
+<section class="screen solid" id="s-dedication" hidden>
+  <div class="card">
+    <div class="dedi">
+      <div class="for" id="d-for">For you</div>
+      <p class="story" id="d-msg"></p>
+      <div class="sig" id="d-sig"></div>
+    </div>
+    <div class="row"><button class="primary" id="b-dedi-go">Begin</button></div>
+    <p class="hint">Sound on. Needs a keyboard and mouse.</p>
+  </div>
+</section>
+
+<section class="screen solid" id="s-menu" hidden>
+  <div class="card">
+    <div class="kicker">One night · One city · One ferry at dawn</div>
+    <h1>Last Light <span>Home</span></h1>
+    <p class="tag">The Morning Star leaves the harbor at first light. Be on it.</p>
+    <div class="menu">
+      <button class="primary" id="b-continue" hidden>Continue</button>
+      <button id="b-new">New game</button>
+      <button id="b-chapters">Chapters</button>
+      <button id="b-controls">How to play</button>
+      <button id="b-keeps">Keepsakes</button>
+      <button id="b-dedication">Dedication</button>
+    </div>
+    <div class="panel">
+      <div class="label">Difficulty</div>
+      <div class="row" id="diffs">
+        <button class="seg" data-diff="easy" aria-pressed="false">Story</button>
+        <button class="seg" data-diff="normal" aria-pressed="true">Survivor</button>
+        <button class="seg" data-diff="hard" aria-pressed="false">Nightmare</button>
+      </div>
+      <p class="hint" id="diff-hint"></p>
+      <label class="label" for="sens-menu">Mouse sensitivity · <span class="sens-val">5</span></label>
+      <input type="range" class="sens" id="sens-menu" min="1" max="10" step="1" value="5">
+      <div class="label">Graphics</div>
+      <div class="row" id="gfx">
+        <button class="seg" data-gfx="high" aria-pressed="true">High</button>
+        <button class="seg" data-gfx="low" aria-pressed="false">Low (faster)</button>
+      </div>
+      <p class="hint">High adds detailed surfaces, film grain, glow and reflections. Switching reloads the page; your progress is kept.</p>
+      <p class="hint" id="touchnote">This game needs a keyboard and mouse. Open it on a computer to play.</p>
+    </div>
+    <div class="panel" id="p-keeps" hidden>
+      <div class="label">Keepsakes</div>
+      <div class="keeps" id="keeps"></div>
+      <div class="row"><button id="b-reread">Read the letter again</button></div>
+    </div>
+    <div class="panel" id="p-chapters" hidden>
+      <div class="label">Chapters</div>
+      <div class="chlist" id="chlist"></div>
+    </div>
+    <div class="panel" id="p-controls" hidden>
+      <div class="label">How to play</div>
+      <table>
+        <tr><td>Click</td><td>Capture the mouse so you can look around</td></tr>
+        <tr><td>W A S D</td><td>Move (arrow keys work too)</td></tr>
+        <tr><td>Shift</td><td>Sprint</td></tr>
+        <tr><td>Mouse</td><td>Look and aim. Headshots do triple damage.</td></tr>
+        <tr><td>Left click</td><td>Shoot (hold for automatic fire), or slash with the katana</td></tr>
+        <tr><td>Right click / V</td><td>Shove zombies back</td></tr>
+        <tr><td>R</td><td>Reload</td></tr>
+        <tr><td>1 / 2 / 3</td><td>Pistol / main gun / katana (mouse wheel or Tab cycles)</td></tr>
+        <tr><td>F</td><td>Flashlight on or off. With it off, sleeping zombies are less likely to spot you.</td></tr>
+        <tr><td>H</td><td>Show or hide the control list on screen</td></tr>
+        <tr><td>Q</td><td>Use a med kit</td></tr>
+        <tr><td>X</td><td>Adrenaline shot: +20 health, faster moving and reloading for 10 seconds</td></tr>
+        <tr><td>G</td><td>Throw a firebomb (look up to throw further)</td></tr>
+        <tr><td>E</td><td>Pick up guns, use switches, seal the safe house</td></tr>
+        <tr><td>Space</td><td>Mash to kick off a Leaper</td></tr>
+        <tr><td>M / Esc</td><td>Mute / Pause (and free the mouse)</td></tr>
+      </table>
+      <table>
+        <tr><td>Rotters</td><td>The common dead. Slow until they notice you, then they run.</td></tr>
+        <tr><td>Runners</td><td>Fast, fragile, and always first to reach you.</td></tr>
+        <tr><td>Crawlers</td><td>Drag themselves along the floor. Aim low.</td></tr>
+        <tr><td>Riot</td><td>Armored. Body shots barely scratch them, so go for the head.</td></tr>
+        <tr><td>Firebug</td><td>Glows orange and bursts into flames when it dies. Don't kill it up close.</td></tr>
+        <tr><td>Leaper</td><td>Crouches, then pounces and pins you. Shoot it mid-crouch or mash Space.</td></tr>
+        <tr><td>Sporeback</td><td>Swollen and slow. Bursts into a choking cloud. Kill it from a distance.</td></tr>
+        <tr><td>Howler</td><td>Keeps its distance and screams to call a horde. Drop it fast.</td></tr>
+        <tr><td>Juggernaut</td><td>A walking wall of muscle that charges. Keep moving and use fire.</td></tr>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="screen" id="s-chapter" hidden>
+  <div class="card">
+    <div class="kicker" id="c-kicker">Chapter 1</div>
+    <h2 id="c-title">Ashfall Avenue</h2>
+    <p class="story" id="c-story"></p>
+    <div class="row"><button class="primary" id="b-begin">Begin</button></div>
+  </div>
+</section>
+
+<section class="screen" id="s-pause" hidden>
+  <div class="card">
+    <div class="kicker">Paused</div>
+    <h2 id="p-title">Catch your breath</h2>
+    <div class="menu">
+      <button class="primary" id="b-resume">Resume</button>
+      <button id="b-mute">Sound: on</button>
+      <label class="label" for="sens-pause">Mouse sensitivity · <span class="sens-val">5</span></label>
+      <input type="range" class="sens" id="sens-pause" min="1" max="10" step="1" value="5">
+      <button id="b-restart">Restart chapter</button>
+      <button id="b-quit">Save and quit</button>
+      <p class="hint">Saving keeps your last checkpoint. Choose Continue in the main menu to pick up from there.</p>
+    </div>
+    <div class="panel"><div class="label">Controls</div><table id="p-keys"></table></div>
+  </div>
+</section>
+
+<section class="screen" id="s-dead" hidden>
+  <div class="card">
+    <div class="kicker" style="color:var(--blood)">Overrun</div>
+    <h2>You didn't make it</h2>
+    <p class="story" id="dead-line"></p>
+    <div class="row"><button class="primary" id="b-revive">Revive at checkpoint</button><button id="b-retry">Restart chapter</button><button id="b-dead-menu">Save and quit</button></div>
+  </div>
+</section>
+
+<section class="screen" id="s-complete" hidden>
+  <div class="card">
+    <div class="kicker" style="color:var(--safe)">Safe house reached</div>
+    <h2 id="cp-title">Door sealed</h2>
+    <div class="stats" id="cp-stats"></div>
+    <p class="story" id="cp-line"></p>
+    <div class="shop" id="shop">
+      <div class="shop-head"><span class="label">The armory · spend your coins</span><span class="coins" id="coins">0</span></div>
+      <div class="shop-grid" id="shop-items"></div>
+    </div>
+    <div class="row"><button class="primary" id="b-next">Continue</button><button id="b-cp-menu">Main menu</button></div>
+  </div>
+</section>
+
+<section class="screen solid" id="s-ending" hidden>
+  <div class="card">
+    <div class="kicker">Dawn</div>
+    <h2>The Morning Star</h2>
+    <p class="story" id="e-story"></p>
+    <div class="stats" id="e-stats"></div>
+    <div class="dedi">
+      <div class="for" id="e-for">For you</div>
+      <p class="story" id="e-msg"></p>
+      <div class="sig" id="e-sig"></div>
+    </div>
+    <p class="hint" id="e-keeps"></p>
+    <p class="story" id="e-ps" style="color:#ffb070"></p>
+    <div class="row"><button class="primary" id="b-end-menu">Main menu</button></div>
+    <div class="after" id="e-after"></div>
+  </div>
+</section>
+
+<section class="screen" id="s-keypad" hidden>
+  <div class="card">
+    <div class="kicker" style="color:#ff8fb4">A locked door</div>
+    <h2>Enter the code</h2>
+    <p class="story" id="kp-hint"></p>
+    <input class="pad-in" id="kp-in" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="Four digit code">
+    <p class="hint" id="kp-msg" aria-live="polite"></p>
+    <div class="row"><button class="primary" id="b-kp-go">Enter</button><button id="b-kp-back">Step back</button></div>
+  </div>
+</section>
+
+<section class="screen solid" id="s-letter" hidden>
+  <div class="card">
+    <div class="dedi">
+      <div class="for" id="l-for">For you</div>
+      <p class="story" id="l-text"></p>
+    </div>
+    <div class="row"><button class="primary" id="b-letter-close">Back to the docks</button></div>
+  </div>
+</section>
+
+<script src="three.min.js"></script>
+<script src="config.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
